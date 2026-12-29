@@ -34,7 +34,7 @@ class MainActivity : AppCompatActivity() {
 
     private var activeBand = "24"
 
-    // State untuk proses ganti sandi otomatis di belakang layar
+    // State untuk proses ganti sandi otomatis
     private val handler = Handler(Looper.getMainLooper())
     private var isAutoUpdating = false
     private var autoStep = 0 // 0=idle, 1=login, 2=open network, 3=open advanced, 4=apply password
@@ -132,6 +132,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnBackControl).setOnClickListener {
+            isAutoUpdating = false
+            autoStep = 0
             panelWeb.visibility = View.GONE
             panelControl.visibility = View.VISIBLE
         }
@@ -149,6 +151,10 @@ class MainActivity : AppCompatActivity() {
         autoStep = 1
         autoRetryCount = 0
 
+        // Tampilkan WebView agar halaman router dirender penuh oleh Android
+        panelControl.visibility = View.GONE
+        panelWeb.visibility = View.VISIBLE
+
         toast("Menghubungkan ke router (${if (activeBand == "24") "2.4 GHz" else "5 GHz"})...")
         webView.loadUrl(defaultRouterIp)
     }
@@ -158,7 +164,6 @@ class MainActivity : AppCompatActivity() {
 
         when (autoStep) {
             1 -> {
-                // Coba login otomatis jika masih di halaman login, atau langsung lanjut jika sudah masuk
                 injectAutoFillLogin(submit = true) { result ->
                     val status = result.replace("\"", "")
                     when (status) {
@@ -178,7 +183,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             2 -> {
-                // Klik tab Network
                 val js = """
                     (function() {
                         function getDocs(win, arr) {
@@ -217,7 +221,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             3 -> {
-                // Klik 2.4G Advanced atau 5G Advanced
                 val menuName = if (activeBand == "24") "2.4G Advanced" else "5G Advanced"
                 val js = """
                     (function() {
@@ -257,7 +260,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             4 -> {
-                // Pastikan SSID Choice = 1, isi Passphrase (dan SSID jika ada), lalu klik Apply
                 val safePass = escapeJs(targetPass)
                 val safeSsid = escapeJs(targetSsid)
                 val js = """
@@ -288,7 +290,6 @@ class MainActivity : AppCompatActivity() {
                             }
 
                             if (passInput && applyBtn) {
-                                // Isi SSID jika kolomnya ada di halaman ini
                                 var ssidInput = doc.querySelector('input[name*="ssid" i], input[id*="ssid" i]');
                                 if (ssidInput && ssidInput.type === 'text') {
                                     ssidInput.value = '$safeSsid';
@@ -329,7 +330,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             isAutoUpdating = false
             autoStep = 0
-            toast("Gagal otomatis ($reason). Cek lewat tombol biru.")
+            // Biarkan panelWeb tetap terbuka agar terlihat berhenti di halaman mana
+            toast("Gagal otomatis ($reason). Cek langsung di layar router ini.")
         }
     }
 
@@ -352,7 +354,7 @@ class MainActivity : AppCompatActivity() {
                 var docs = getDocs(window, []);
                 for (var d = 0; d < docs.length; d++) {
                     var doc = docs[d];
-                    var u = doc.querySelector('#UserName, #username, input[name*="user" i], input[type="text"]');
+                    var u = doc.querySelector('#UserName, #username, input[name*="user" i], input[type="text"], input:not([type])');
                     var p = doc.querySelector('#Password, #password, input[name*="pass" i], input[type="password"]');
                     if (u && p) {
                         u.value = '$user';
@@ -370,7 +372,6 @@ class MainActivity : AppCompatActivity() {
                         }
                         return 'FILLED';
                     }
-                    // Jika sudah di dalam dashboard (ada teks Network)
                     if ((doc.body && doc.body.textContent || '').indexOf('Network') !== -1 &&
                         (doc.body && doc.body.textContent || '').indexOf('Status') !== -1) {
                         return 'ALREADY_IN';

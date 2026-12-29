@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -57,15 +59,20 @@ class MainActivity : AppCompatActivity() {
         etAdminPass = findViewById(R.id.etAdminPass)
         ivQrCode = findViewById(R.id.ivQrCode)
 
-        // Setup WebView untuk panel FiberHome HG6045F3
+        // Setup WebView + Cookie untuk FiberHome HG6045F3 (RP3536)
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(webView, true)
+
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.useWideViewPort = true
         webView.settings.loadWithOverviewMode = true
+        webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                injectAutoFillLogin()
+                // Tidak otomatis overwrite agar input manual tetap aman
             }
         }
 
@@ -113,7 +120,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnAutoFill).setOnClickListener {
             injectAutoFillLogin()
-            toast("Mencoba mengisi login...")
+            toast("Mengisi username & password...")
         }
     }
 
@@ -128,15 +135,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun injectAutoFillLogin() {
-        val user = etAdminUser.text.toString().replace("'", "\\'")
-        val pass = etAdminPass.text.toString().replace("'", "\\'")
+        val user = etAdminUser.text.toString().trim().replace("\\", "\\\\").replace("'", "\\'")
+        val pass = etAdminPass.text.toString().trim().replace("\\", "\\\\").replace("'", "\\'")
         val js = """
             (function() {
-                var u = document.querySelector('input[type="text"], #UserName, #username, input[name*="user" i]');
-                var p = document.querySelector('input[type="password"], #Password, #password, input[name*="pass" i]');
-                if (u && p) {
+                var u = document.querySelector('#UserName, #username, input[name*="user" i], input[type="text"]');
+                var p = document.querySelector('#Password, #password, input[name*="pass" i], input[type="password"]');
+                if (u) {
                     u.value = '$user';
+                    u.dispatchEvent(new Event('input', { bubbles: true }));
+                    u.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (p) {
                     p.value = '$pass';
+                    p.dispatchEvent(new Event('input', { bubbles: true }));
+                    p.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             })();
         """.trimIndent()
